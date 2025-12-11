@@ -1,5 +1,7 @@
 {
   "name": "Pomelli Marketing Suite",
   "description": "A comprehensive personalized marketing app powered by Gemini. Generate campaign strategies, create custom visual assets with Nano Banana models, and edit product photography with AI.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [
+    "microphone"
+  ]
 }

@@ -3,30 +3,39 @@ import { supabase, isSupabaseConfigured } from './services/supabaseClient';
 import { CampaignBuilder } from './components/CampaignBuilder';
 import { CreativeStudio } from './components/CreativeStudio';
 import { LiveMarketing } from './components/LiveMarketing';
+import { CampaignList } from './components/CampaignList';
+import { SocialHub } from './components/SocialHub';
 import { Auth } from './components/Auth';
-import { MarketingData, GeneratedImage, User, SocialMetrics } from './types';
-import { LayoutDashboard, Zap, Image, Sparkles, LogOut, Search, Bell, Settings, UserCircle } from 'lucide-react';
+import { MarketingData, GeneratedImage, User, SocialMetrics, Campaign } from './types';
+import { LayoutDashboard, Zap, Image, Sparkles, LogOut, Search, Bell, Settings, UserCircle, FolderOpen, Share2 } from 'lucide-react';
 
 // Enum for basic navigation
 enum View {
   STRATEGY = 'STRATEGY',
   STUDIO = 'STUDIO',
-  LIVE = 'LIVE'
+  LIVE = 'LIVE',
+  CAMPAIGNS = 'CAMPAIGNS',
+  SOCIAL = 'SOCIAL'
 }
 
 const App: React.FC = () => {
   const [session, setSession] = useState<any>(null);
   const [user, setUser] = useState<User | null>(null);
   const [currentView, setCurrentView] = useState<View>(View.STRATEGY);
+  
+  // Data State
+  const [allCampaigns, setAllCampaigns] = useState<Campaign[]>([]);
   const [strategyData, setStrategyData] = useState<MarketingData | null>(null);
+  const [activeCampaignId, setActiveCampaignId] = useState<string | null>(null);
   const [assets, setAssets] = useState<GeneratedImage[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Real-time Social Data Mock State
+  // Real-time Social Data State
   const [socialMetrics, setSocialMetrics] = useState<SocialMetrics[]>([
     { platform: 'instagram', connected: false, followers: 0, engagementRate: 0, trendingTopics: [], lastSync: 0 },
     { platform: 'facebook', connected: false, followers: 0, engagementRate: 0, trendingTopics: [], lastSync: 0 },
     { platform: 'twitter', connected: false, followers: 0, engagementRate: 0, trendingTopics: [], lastSync: 0 },
+    { platform: 'linkedin', connected: false, followers: 0, engagementRate: 0, trendingTopics: [], lastSync: 0 },
   ]);
 
   // Handle Authentication Session
@@ -57,6 +66,7 @@ const App: React.FC = () => {
         setUser(null);
         setAssets([]);
         setStrategyData(null);
+        setAllCampaigns([]);
       }
     });
 
@@ -70,11 +80,15 @@ const App: React.FC = () => {
         .from('campaigns')
         .select('*')
         .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(1);
+        .order('created_at', { ascending: false });
 
-      if (campaigns && campaigns.length > 0) {
-        setStrategyData(campaigns[0].data);
+      if (campaigns) {
+        setAllCampaigns(campaigns);
+        // Load the most recent campaign by default if available
+        if (campaigns.length > 0) {
+          setStrategyData(campaigns[0].data);
+          setActiveCampaignId(campaigns[0].id);
+        }
       }
 
       const { data: images } = await supabase
@@ -105,32 +119,45 @@ const App: React.FC = () => {
 
   const handleStrategyGenerated = async (data: MarketingData) => {
     setStrategyData(data);
+    const newCampaignId = crypto.randomUUID();
+    setActiveCampaignId(newCampaignId);
+    
+    // Add to local list immediately
+    const newCampaign: Campaign = {
+        id: newCampaignId,
+        user_id: user?.id,
+        name: data.strategy.split('.')[0].substring(0, 30) || 'New Campaign', // Simple name extraction
+        data: data,
+        created_at: new Date().toISOString()
+    };
+    setAllCampaigns(prev => [newCampaign, ...prev]);
+
     if (user && isSupabaseConfigured()) {
       await supabase.from('campaigns').insert({
-        id: crypto.randomUUID(), user_id: user.id, data: data
+        id: newCampaignId, user_id: user.id, data: data, name: newCampaign.name
       });
     }
   };
 
-  const handleSocialConnect = (platform: 'instagram' | 'facebook' | 'twitter') => {
+  const handleSelectCampaign = (campaign: Campaign) => {
+    setStrategyData(campaign.data);
+    setActiveCampaignId(campaign.id);
+    setCurrentView(View.STRATEGY);
+  };
+
+  // Deprecated direct handlers in favor of SocialHub, but kept for compatibility
+  const handleSocialConnect = (platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin') => {
     setSocialMetrics(prev => prev.map(m => {
-      if (m.platform === platform) {
-        return {
-          ...m, connected: true, followers: Math.floor(Math.random() * 50000) + 1000,
-          engagementRate: Number((Math.random() * 8).toFixed(1)), trendingTopics: ['SummerSale', 'EcoFriendly'].slice(0, 2), lastSync: Date.now()
-        };
-      }
-      return m;
+        if (m.platform === platform) return { ...m, connected: true };
+        return m;
     }));
   };
 
-  const handleSocialDisconnect = (platform: 'instagram' | 'facebook' | 'twitter') => {
-    setSocialMetrics(prev => prev.map(m => {
-      if (m.platform === platform) {
-        return { ...m, connected: false, followers: 0, engagementRate: 0, trendingTopics: [] };
-      }
-      return m;
-    }));
+  const handleSocialDisconnect = (platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin') => {
+      setSocialMetrics(prev => prev.map(m => {
+          if (m.platform === platform) return { ...m, connected: false };
+          return m;
+      }));
   };
 
   if (loading) return <div className="h-screen bg-black flex items-center justify-center text-white">Loading...</div>;
@@ -151,6 +178,7 @@ const App: React.FC = () => {
         </div>
 
         <nav className="flex-1 space-y-1 px-4">
+          <div className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2 px-3 mt-4 hidden lg:block">Workspace</div>
           <NavButton 
             active={currentView === View.STRATEGY} 
             onClick={() => setCurrentView(View.STRATEGY)} 
@@ -158,16 +186,30 @@ const App: React.FC = () => {
             label="Overview" 
           />
           <NavButton 
+            active={currentView === View.CAMPAIGNS} 
+            onClick={() => setCurrentView(View.CAMPAIGNS)} 
+            icon={<FolderOpen className="w-5 h-5" />} 
+            label="Campaigns" 
+          />
+          <NavButton 
+            active={currentView === View.SOCIAL} 
+            onClick={() => setCurrentView(View.SOCIAL)} 
+            icon={<Share2 className="w-5 h-5" />} 
+            label="Social Data" 
+          />
+
+          <div className="text-xs font-semibold text-gray-600 uppercase tracking-wider mb-2 px-3 mt-8 hidden lg:block">Tools</div>
+          <NavButton 
             active={currentView === View.STUDIO} 
             onClick={() => setCurrentView(View.STUDIO)} 
             icon={<Image className="w-5 h-5" />} 
-            label="Studio" 
+            label="Creative Studio" 
           />
           <NavButton 
             active={currentView === View.LIVE} 
             onClick={() => setCurrentView(View.LIVE)} 
             icon={<Sparkles className="w-5 h-5" />} 
-            label="Live AI" 
+            label="Live Brainstorm" 
           />
         </nav>
 
@@ -203,8 +245,11 @@ const App: React.FC = () => {
              <span className="hover:text-gray-300 cursor-pointer">Workspace</span>
              <span className="mx-2">/</span>
              <span className="text-white font-medium">
-                {currentView === View.STRATEGY ? 'Ad Campaign Generator' : 
-                 currentView === View.STUDIO ? 'Creative Asset Lab' : 'Live Intelligence'}
+                {currentView === View.STRATEGY && 'Ad Campaign Dashboard'}
+                {currentView === View.STUDIO && 'Creative Asset Lab'}
+                {currentView === View.LIVE && 'Live Intelligence'}
+                {currentView === View.CAMPAIGNS && 'Campaign History'}
+                {currentView === View.SOCIAL && 'Social Connections'}
              </span>
           </div>
 
@@ -213,7 +258,7 @@ const App: React.FC = () => {
                <Search className="w-4 h-4 text-gray-500 absolute left-3 top-2.5" />
                <input 
                  className="bg-[#121214] border border-[#27272a] rounded-full pl-9 pr-4 py-2 text-sm text-gray-300 focus:outline-none focus:border-[#FF4D4D] w-64 transition-all"
-                 placeholder="Search campaigns..."
+                 placeholder="Search workspace..."
                />
              </div>
              <button className="p-2 text-gray-400 hover:text-white rounded-full hover:bg-[#18181b] relative">
@@ -237,6 +282,25 @@ const App: React.FC = () => {
                 onSocialDisconnect={handleSocialDisconnect}
                 existingData={strategyData}
                 generatedAssets={assets}
+              />
+            )}
+            
+            {currentView === View.CAMPAIGNS && (
+              <CampaignList 
+                campaigns={allCampaigns} 
+                onSelectCampaign={handleSelectCampaign}
+                onCreateNew={() => {
+                  setStrategyData(null); 
+                  setActiveCampaignId(null);
+                  setCurrentView(View.STRATEGY);
+                }}
+              />
+            )}
+
+            {currentView === View.SOCIAL && (
+              <SocialHub 
+                metrics={socialMetrics}
+                onUpdate={setSocialMetrics}
               />
             )}
             

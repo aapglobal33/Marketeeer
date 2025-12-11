@@ -11,8 +11,9 @@ export interface User {
 }
 
 export interface SocialMetrics {
-  platform: 'instagram' | 'facebook' | 'twitter';
+  platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin';
   connected: boolean;
+  handle?: string;
   followers: number;
   engagementRate: number;
   trendingTopics: string[];
@@ -57,4 +58,20 @@ export interface ChatMessage {
 export interface MapLocation {
   title: string;
   uri?: string;
+}
+
+export type ChatFocus = 'strategy' | 'copywriting' | 'visuals' | 'analytics';
+
+export interface TrendInsight {
+  topic: string;
+  platform: string;
+  volume: string; // e.g. "High", "100k+ searches"
+  context: string;
+}
+
+export interface TrendReport {
+  industry: string;
+  trends: TrendInsight[];
+  hashtags: string[];
+  contentIdeas: string[];
 }

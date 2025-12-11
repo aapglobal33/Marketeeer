@@ -14,8 +14,8 @@ import {
 interface Props {
   onStrategyGenerated: (data: MarketingData) => void;
   socialMetrics: SocialMetrics[];
-  onSocialConnect: (platform: 'instagram' | 'facebook' | 'twitter') => void;
-  onSocialDisconnect: (platform: 'instagram' | 'facebook' | 'twitter') => void;
+  onSocialConnect: (platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin') => void;
+  onSocialDisconnect: (platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin') => void;
   existingData: MarketingData | null;
   generatedAssets?: GeneratedImage[];
 }

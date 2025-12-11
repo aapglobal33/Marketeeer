@@ -1,5 +1,5 @@
 import { GoogleGenAI, Type } from "@google/genai";
-import { MarketingData, MapLocation, SocialMetrics } from "../types";
+import { MarketingData, MapLocation, SocialMetrics, ChatFocus, TrendReport } from "../types";
 
 const apiKey = process.env.API_KEY || '';
 const ai = new GoogleGenAI({ apiKey });
@@ -36,24 +36,32 @@ export const generateCampaignStrategy = async (
   }
 
   const prompt = `
-    Act as a world-class marketing strategist using the Pomelli Framework.
+    ACT AS "POMELLI": A world-class, avant-garde marketing strategist AI.
     
-    Product/Business Name: ${productName}
-    Campaign Name: ${campaignName}
-    Description: ${description}
-    Target Audience: ${audience}
+    THE POMELLI FRAMEWORK RULES (STRICT ADHERENCE REQUIRED):
+    1. ZERO GENERIC FLUFF: The following words are BANNED: "elevate", "unlock", "unleash", "next level", "game-changer", "comprehensive solution", "cutting-edge". If you use these, the generation is a failure.
+    2. HYPER-SPECIFICITY: Do not say "target the youth." Say "target Gen Z sub-cultures obsessed with Y2K nostalgia and sustainable thrifting." Reference specific cultural trends, micro-communities, or exact visual aesthetics.
+    3. DATA-DRIVEN EMOTION: Use the provided social metrics and links to infer the *exact* psychological state of the audience.
+    4. VISUAL-FIRST: The strategy must explicitly describe the visual vibe (lighting, texture, color palette) for the campaign assets.
+
+    INPUT DATA:
+    - Product/Business: ${productName}
+    - Campaign Name: ${campaignName}
+    - User's Brief: ${description}
+    - Target Audience: ${audience}
     
-    Brand Digital Presence (Use Google Search to analyze these sources if provided to match brand voice):
-    - Website: ${links?.website || 'N/A'}
+    DIGITAL FOOTPRINT (Use Google Search to deeply analyze these for tone/voice):
+    - Website: ${links?.website || 'Search for this brand online to find its real vibe'}
     - Instagram: ${links?.instagram || 'N/A'}
     - Facebook: ${links?.facebook || 'N/A'}
-    - Google Maps/Business Profile: ${links?.googleMaps || 'N/A'}
+    - Location/Maps: ${links?.googleMaps || 'N/A'}
 
     ${socialContext}
 
-    Develop a personalized campaign strategy that aligns with the brand's existing identity found in the links and the provided real-time social metrics. 
-    IMPORTANT: If the Website is 'N/A' but a Google Maps link is provided, rely heavily on the Google Maps listing (business category, reviews, photos context, location vibe) to determine the brand personality and unique selling points.
-
+    TASK:
+    Develop a personalized campaign strategy. 
+    If the brand is unknown, use Google Search to find similar successful niche brands in this specific sector and adapt their *specific* tactics, citing the inspiration.
+    
     Return JSON format only.
   `;
 
@@ -66,9 +74,9 @@ export const generateCampaignStrategy = async (
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          strategy: { type: Type.STRING, description: "A detailed paragraph describing the campaign angle and tone, referencing brand observations and real-time social metrics where relevant." },
-          hooks: { type: Type.ARRAY, items: { type: Type.STRING }, description: "3 catchy marketing hooks or headlines." },
-          hashtags: { type: Type.ARRAY, items: { type: Type.STRING }, description: "5 relevant, high-traffic hashtags." }
+          strategy: { type: Type.STRING, description: "A detailed, edgy, and highly specific paragraph describing the campaign angle, visual direction, and psychological hook. Do not use generic corporate language." },
+          hooks: { type: Type.ARRAY, items: { type: Type.STRING }, description: "3 provocative, non-generic marketing hooks or headlines." },
+          hashtags: { type: Type.ARRAY, items: { type: Type.STRING }, description: "5 niche, high-traffic hashtags specific to the sub-culture." }
         },
         required: ["strategy", "hooks", "hashtags"]
       }
@@ -94,13 +102,24 @@ export const generateCampaignStrategy = async (
 };
 
 /**
- * Nano Banana: Generates an image from scratch.
+ * Nano Banana: Generates an image from scratch with Strict Realism Enforcement.
  */
 export const generateCreativeImage = async (prompt: string): Promise<string> => {
   if (!apiKey) throw new Error("API Key missing");
+  // FORCE REALISM: Explicit instructions to override generic AI aesthetics.
+  const enhancedPrompt = `
+    RAW CANDID PHOTOGRAPHY, shot on 35mm film, grainy texture, authentic look, hyper-realistic, 
+    ${prompt}. 
+    
+    NEGATIVE PROMPT / AVOID: 
+    Generic AI smoothness, 3D render style, cartoonish, illustration, oversaturated, perfect symmetry, plastic skin, "Unreal Engine" look.
+    
+    STYLE: Editorial, Vogue, Magnum Photos, Street Photography.
+  `;
+  
   const response = await ai.models.generateContent({
     model: 'gemini-2.5-flash-image',
-    contents: prompt,
+    contents: enhancedPrompt,
   });
   for (const part of response.candidates?.[0]?.content?.parts || []) {
     if (part.inlineData && part.inlineData.data) {
@@ -111,7 +130,7 @@ export const generateCreativeImage = async (prompt: string): Promise<string> => 
 };
 
 /**
- * Nano Banana: Edits an existing image.
+ * Nano Banana: Edits an existing image with Realism constraint.
  */
 export const editCreativeImage = async (base64Image: string, prompt: string): Promise<string> => {
   if (!apiKey) throw new Error("API Key missing");
@@ -121,7 +140,7 @@ export const editCreativeImage = async (base64Image: string, prompt: string): Pr
     contents: {
       parts: [
         { inlineData: { mimeType: 'image/png', data: cleanBase64 } },
-        { text: `Edit this image: ${prompt}` }
+        { text: `Edit this image to look authentically photographed, not generated. ${prompt}` }
       ]
     }
   });
@@ -135,19 +154,27 @@ export const editCreativeImage = async (base64Image: string, prompt: string): Pr
 
 /**
  * Nano Banana Pro: Generates high-quality images with size/aspect ratio control.
+ * Enforces High-End Editorial Realism.
  */
 export const generateProImage = async (
   prompt: string, 
   aspectRatio: string, 
   imageSize: string
 ): Promise<string> => {
-  // Check for paid key selection for Pro features (best practice per guidelines for Veo/Pro features)
-  // Assuming environment key is sufficient for Pro Image Preview unless specifically using search tool.
   if (!apiKey) throw new Error("API Key missing");
+
+  const realisticPrompt = `
+    Award-winning editorial photography, 8k resolution, highly detailed texture.
+    Subject: ${prompt}.
+    Lighting: Cinematic, natural, volumetric.
+    Camera: Hasselblad X2D, 50mm f/1.2 lens.
+    Aesthetics: Authentic, imperfect, film grain, raw format.
+    AVOID: CGI, plastic, smooth, fake, cartoon.
+  `;
 
   const response = await ai.models.generateContent({
     model: 'gemini-3-pro-image-preview',
-    contents: { parts: [{ text: prompt }] },
+    contents: { parts: [{ text: realisticPrompt }] },
     config: {
       imageConfig: {
         aspectRatio: aspectRatio, 
@@ -162,6 +189,59 @@ export const generateProImage = async (
     }
   }
   throw new Error("No pro image generated.");
+};
+
+/**
+ * Trend Intelligence: Scrapes real-time trends using Google Search.
+ */
+export const analyzeMarketTrends = async (niche: string): Promise<TrendReport> => {
+  if (!apiKey) throw new Error("API Key missing");
+
+  const prompt = `
+    ACT AS A TREND SCOUT.
+    Perform a deep Google Search to find REAL-TIME trending topics, viral hashtags, and emerging aesthetic movements for the industry: "${niche}".
+    Focus on what is happening THIS WEEK on TikTok, Instagram, Twitter (X), and Google Trends.
+
+    Return a JSON object with:
+    1. 'trends': An array of 3 specific viral topics (include 'topic', 'platform', 'volume' estimate, and 'context' on why it's trending).
+    2. 'hashtags': 5 high-growth hashtags currently spiking.
+    3. 'contentIdeas': 3 specific content angles capitalizing on these trends.
+
+    Be specific. Do not invent trends.
+  `;
+
+  const response = await ai.models.generateContent({
+    model: 'gemini-3-pro-preview',
+    contents: prompt,
+    config: {
+      tools: [{ googleSearch: {} }],
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          industry: { type: Type.STRING },
+          trends: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                topic: { type: Type.STRING },
+                platform: { type: Type.STRING },
+                volume: { type: Type.STRING },
+                context: { type: Type.STRING }
+              }
+            }
+          },
+          hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
+          contentIdeas: { type: Type.ARRAY, items: { type: Type.STRING } }
+        }
+      }
+    }
+  });
+
+  const text = response.text;
+  if (!text) throw new Error("Failed to fetch trends.");
+  return JSON.parse(text) as TrendReport;
 };
 
 /**
@@ -231,7 +311,7 @@ export const analyzeImage = async (base64Image: string, prompt: string): Promise
     contents: {
       parts: [
         { inlineData: { mimeType: 'image/png', data: cleanBase64 } },
-        { text: prompt || "Analyze this image for marketing purposes." }
+        { text: prompt || "Analyze this image's marketing potential using the Pomelli framework. Identify the mood, lighting, and suitable demographics." }
       ]
     }
   });
@@ -267,13 +347,33 @@ export const findMarketingLocations = async (query: string): Promise<{text: stri
 /**
  * Chat with Gemini 3 Pro (Thinking Mode supported).
  */
-export const chatWithGemini = async (history: {role: string, parts: {text: string}[]}[], message: string, useThinking: boolean) => {
+export const chatWithGemini = async (
+  history: {role: string, parts: {text: string}[]}[], 
+  message: string, 
+  useThinking: boolean,
+  focus: ChatFocus = 'strategy'
+) => {
+  let systemInstruction = "ACT AS POMELLI: A world-class, avant-garde marketing strategist AI. You despise generic content. You provide hyper-specific, data-backed advice. You are concise and witty.";
+  
+  switch (focus) {
+    case 'copywriting':
+      systemInstruction = "ACT AS POMELLI (COPYWRITER MODE): You are a viral copywriter. Write punchy, edgy hooks for social media. Focus on psychology, brevity, and high conversion. No fluff.";
+      break;
+    case 'visuals':
+      systemInstruction = "ACT AS POMELLI (ART DIRECTOR MODE): You are a visual strategist. Describe lighting, textures, camera angles, color palettes (with hex codes), and styling. Focus on the aesthetic vibe.";
+      break;
+    case 'analytics':
+      systemInstruction = "ACT AS POMELLI (DATA ANALYST MODE): You are a growth hacker. Focus on KPIs, metrics, ROI, and audience segmentation. Be skeptical, analytical, and data-driven.";
+      break;
+  }
+
   const chat = ai.chats.create({
     model: 'gemini-3-pro-preview',
     history: history,
-    config: useThinking ? {
-      thinkingConfig: { thinkingBudget: 32768 } // Max for Pro
-    } : undefined
+    config: {
+      systemInstruction,
+      thinkingConfig: useThinking ? { thinkingBudget: 2048 } : undefined
+    }
   });
 
   const result = await chat.sendMessage({ message });

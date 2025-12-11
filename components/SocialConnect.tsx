@@ -5,8 +5,8 @@ import { Instagram, Facebook, Twitter, Link2, Activity, TrendingUp, Users } from
 
 interface Props {
   metrics: SocialMetrics[];
-  onConnect: (platform: 'instagram' | 'facebook' | 'twitter') => void;
-  onDisconnect: (platform: 'instagram' | 'facebook' | 'twitter') => void;
+  onConnect: (platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin') => void;
+  onDisconnect: (platform: 'instagram' | 'facebook' | 'twitter' | 'linkedin') => void;
 }
 
 export const SocialConnect: React.FC<Props> = ({ metrics, onConnect, onDisconnect }) => {

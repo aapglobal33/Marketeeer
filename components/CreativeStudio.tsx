@@ -45,8 +45,9 @@ export const CreativeStudio: React.FC<Props> = ({ generatedImages, onImageCreate
     let finalPrompt = prompt;
     
     // Auto-generate prompt from theme if empty
+    // MODIFIED: Ensure fallback prompts are hyper-realistic and non-generic
     if (!finalPrompt && !selectedImage) {
-      finalPrompt = `High quality, aesthetic ${theme.toLowerCase()} background image, minimalistic, professional lighting, 8k resolution, suitable for marketing materials.`;
+      finalPrompt = `Authentic, candid photograph of ${theme.toLowerCase()} subject, shot on Kodak Portra 400, natural lighting, film grain, street photography style, imperfect composition.`;
     }
 
     if (!finalPrompt) return;

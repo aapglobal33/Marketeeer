@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { chatWithGemini, getLiveClient } from '../services/geminiService';
-import { ChatMessage } from '../types';
+import { ChatMessage, ChatFocus } from '../types';
 import { Button } from './Button';
 import { Input } from './Input';
-import { Mic, MicOff, MessageSquare, BrainCircuit, Play, StopCircle } from 'lucide-react';
+import { Mic, MicOff, MessageSquare, BrainCircuit, Play, StopCircle, PenTool, Palette, BarChart, Zap } from 'lucide-react';
 import { LiveServerMessage, Modality } from '@google/genai';
 
 export const LiveMarketing: React.FC = () => {
@@ -38,6 +38,7 @@ const ChatInterface: React.FC = () => {
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [thinkingMode, setThinkingMode] = useState(false);
+  const [focusMode, setFocusMode] = useState<ChatFocus>('strategy');
 
   const handleSend = async () => {
     if (!input.trim()) return;
@@ -49,12 +50,13 @@ const ChatInterface: React.FC = () => {
 
     try {
       // Convert internal chat format to API history format
+      // IMPORTANT: Do NOT include the current userMsg in history, as sendMessage sends it.
       const history = messages.map(m => ({
         role: m.role,
         parts: [{ text: m.text }]
       }));
 
-      const responseText = await chatWithGemini(history, userMsg.text, thinkingMode);
+      const responseText = await chatWithGemini(history, userMsg.text, thinkingMode, focusMode);
       
       setMessages(prev => [...prev, { 
         role: 'model', 
@@ -69,7 +71,8 @@ const ChatInterface: React.FC = () => {
         context: {
           userInputPreview: userMsg.text.substring(0, 50),
           isThinkingMode: thinkingMode,
-          historyLength: messages.length
+          historyLength: messages.length,
+          focusMode
         }
       });
       
@@ -82,13 +85,37 @@ const ChatInterface: React.FC = () => {
     }
   };
 
+  const focusOptions: {id: ChatFocus, label: string, icon: React.ReactNode}[] = [
+    { id: 'strategy', label: 'Strategy', icon: <Zap className="w-3 h-3"/> },
+    { id: 'copywriting', label: 'Copywriting', icon: <PenTool className="w-3 h-3"/> },
+    { id: 'visuals', label: 'Visuals', icon: <Palette className="w-3 h-3"/> },
+    { id: 'analytics', label: 'Analytics', icon: <BarChart className="w-3 h-3"/> },
+  ];
+
   return (
     <div className="h-full flex flex-col p-4">
+      {/* Focus Mode Selector */}
+      <div className="flex gap-2 mb-4 overflow-x-auto pb-2 custom-scrollbar">
+        {focusOptions.map(opt => (
+          <button
+            key={opt.id}
+            onClick={() => setFocusMode(opt.id)}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap border ${
+              focusMode === opt.id 
+                ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/50' 
+                : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700'
+            }`}
+          >
+            {opt.icon} {opt.label}
+          </button>
+        ))}
+      </div>
+
       <div className="flex-1 overflow-y-auto space-y-4 mb-4 custom-scrollbar">
         {messages.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center text-slate-500">
             <BrainCircuit className="w-12 h-12 mb-2 opacity-50" />
-            <p>Ask me anything about marketing trends or strategies.</p>
+            <p>Ask me anything. Current Focus: <span className="text-indigo-400 font-bold capitalize">{focusMode}</span></p>
           </div>
         )}
         {messages.map((msg, i) => (
@@ -132,7 +159,7 @@ const ChatInterface: React.FC = () => {
         <div className="flex gap-2">
           <Input 
             className="mb-0 flex-1" 
-            placeholder="Type your message..." 
+            placeholder={`Ask Pomelli (${focusMode} mode)...`}
             value={input} 
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleSend()}
@@ -149,13 +176,16 @@ const ChatInterface: React.FC = () => {
 const VoiceInterface: React.FC = () => {
   const [active, setActive] = useState(false);
   const [status, setStatus] = useState("Ready to connect");
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-
-  // Connection ref
+  
+  // Audio Lifecycle Refs
   const sessionRef = useRef<any>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null); // Input context
+  const outputAudioContextRef = useRef<AudioContext | null>(null); // Output context
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  
+  // Playback Queue State
+  const nextStartTimeRef = useRef<number>(0);
+  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
 
   const startSession = async () => {
     setStatus("Connecting...");
@@ -164,10 +194,16 @@ const VoiceInterface: React.FC = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
 
+      // Initialize Input Audio Context
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 16000 });
       audioContextRef.current = audioCtx;
 
-      // Setup Audio Input
+      // Initialize Output Audio Context (Persistent)
+      const outputCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
+      outputAudioContextRef.current = outputCtx;
+      nextStartTimeRef.current = outputCtx.currentTime;
+
+      // Setup Input Stream
       const source = audioCtx.createMediaStreamSource(stream);
       const scriptProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
       
@@ -197,10 +233,24 @@ const VoiceInterface: React.FC = () => {
             scriptProcessor.connect(audioCtx.destination);
           },
           onmessage: async (msg: LiveServerMessage) => {
+            // Handle Interruption
+            if (msg.serverContent?.interrupted) {
+               console.log("Interruption signal received. Clearing audio queue.");
+               activeSourcesRef.current.forEach(src => {
+                 try { src.stop(); } catch(e) {}
+               });
+               activeSourcesRef.current.clear();
+               // Reset cursor to current time
+               if (outputAudioContextRef.current) {
+                 nextStartTimeRef.current = outputAudioContextRef.current.currentTime;
+               }
+               return;
+            }
+
             // Handle Audio Output
             const audioData = msg.serverContent?.modelTurn?.parts?.[0]?.inlineData?.data;
             if (audioData) {
-              playAudio(audioData);
+              await queueAudio(audioData);
             }
           },
           onclose: (e) => {
@@ -209,11 +259,7 @@ const VoiceInterface: React.FC = () => {
             setActive(false);
           },
           onerror: (e: any) => {
-            console.error("Gemini Live API Error Event:", {
-                eventType: e.type,
-                details: e,
-                timestamp: new Date().toISOString()
-            });
+            console.error("Gemini Live API Error Event:", e);
             setStatus(`Connection Error: ${e.message || "Stream interrupted"}`);
             setActive(false);
           }
@@ -223,15 +269,37 @@ const VoiceInterface: React.FC = () => {
       sessionRef.current = sessionPromise;
 
     } catch (e: any) {
-      console.error("Gemini Live Session Initialization Failed:", {
-        message: e.message,
-        stack: e.stack,
-        browserSupport: {
-            audioContext: !!(window.AudioContext || (window as any).webkitAudioContext),
-            getUserMedia: !!navigator.mediaDevices?.getUserMedia
-        }
-      });
+      console.error("Gemini Live Session Initialization Failed:", e);
       setStatus(`Failed to connect: ${e.message || "Check console"}`);
+    }
+  };
+
+  const queueAudio = async (base64String: string) => {
+    try {
+      const ctx = outputAudioContextRef.current;
+      if (!ctx) return;
+
+      const audioBuffer = await decodeAudioData(decode(base64String), ctx);
+      const source = ctx.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(ctx.destination);
+      
+      // Cleanup source on end
+      source.onended = () => {
+        activeSourcesRef.current.delete(source);
+      };
+
+      // Gapless playback scheduling
+      // Ensure we don't schedule in the past
+      const startTime = Math.max(ctx.currentTime, nextStartTimeRef.current);
+      source.start(startTime);
+      
+      // Update cursor
+      nextStartTimeRef.current = startTime + audioBuffer.duration;
+      activeSourcesRef.current.add(source);
+
+    } catch (e) {
+      console.error("Audio Playback Error:", e);
     }
   };
 
@@ -247,25 +315,18 @@ const VoiceInterface: React.FC = () => {
       if (audioContextRef.current) {
         audioContextRef.current.close();
       }
+      if (outputAudioContextRef.current) {
+        outputAudioContextRef.current.close();
+      }
+      
+      activeSourcesRef.current.clear();
+      nextStartTimeRef.current = 0;
+
     } catch (e) {
       console.error("Error stopping session:", e);
     } finally {
       setActive(false);
       setStatus("Ready to connect");
-    }
-  };
-
-  // Helper: Play Audio
-  const playAudio = async (base64String: string) => {
-    try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)({ sampleRate: 24000 });
-      const audioBuffer = await decodeAudioData(decode(base64String), audioCtx);
-      const source = audioCtx.createBufferSource();
-      source.buffer = audioBuffer;
-      source.connect(audioCtx.destination);
-      source.start();
-    } catch (e) {
-      console.error("Audio Playback Error:", e);
     }
   };
 
